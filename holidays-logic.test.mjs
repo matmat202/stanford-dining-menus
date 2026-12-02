@@ -119,7 +119,7 @@ check('two breaks: a closed DAY is labelled winter break too (days, not just clo
 check('labelAt outside every range falls back to the single label', L.labelAt(TWO, at(2026, 6, 1)) === 'Thanksgiving');
 
 // --- backward compatibility: a one-break file with no `labels` is unchanged
-check('no labels: labelAt answers with the single label', L.labelAt(H, at(2026, 11, 23)) === 'Thanksgiving');
+check('no labels: labelAt answers with the single label', L.labelAt({ label: 'Thanksgiving' }, at(2026, 11, 23)) === 'Thanksgiving');
 check('no labels at all: labelAt is null, so callers keep their own default', L.labelAt({}, at(2026, 11, 23)) === null);
 check('no payload: labelAt is null', L.labelAt(null, at(2026, 11, 23)) === null);
 const noLabel = { closed: [{ keys: ['hall:Stern'], from: '2026-11-21T00:00', until: '2026-11-28T00:00', reopens: 'x' }] };
@@ -140,6 +140,43 @@ check('Late Night @ Lakeside is closed Nov 28 and served Nov 29', !!lateShut('La
 check('lateClosure names the break, for the card to say why', (lateShut('Lakeside', 22) || {}).label === 'Thanksgiving');
 check('no late-night service: lateClosure is null, not a throw', L.lateClosure(H, 'Stern', undefined, at(2026, 11, 22)) === null);
 check('a hall closure does not leak into its late-night line (Lakeside hall stays open)', L.closure(H, 'hall:Lakeside', at(2026, 11, 22)) === null && !!lateShut('Lakeside', 22));
+
+// --- winter break 2026, from R&DE's SDHA_2026_Dining_Retail_Winter_Break_Schedules.pdf
+// (projects/holiday-hours/2026_winter_break_dining.pdf), read from the rendered pages.
+// Finals week is when students check this page hardest, and the first closures land in it.
+const wv = (name, t) => L.venueStatus(H, name, win(name), t);
+const lbl = (key, t) => (shut(key, t) || {}).label;
+check('winter: every hall with hours is closed at noon on Christmas Day',
+  Object.keys(halls).filter(id => halls[id].hours).every(id => !!shut('hall:' + id, at(2026, 12, 25, 12, 0))),
+  Object.keys(halls).filter(id => halls[id].hours && !shut('hall:' + id, at(2026, 12, 25, 12, 0))).join(','));
+check('winter: December closures say winter break, not Thanksgiving', lbl('hall:Stern', at(2026, 12, 20)) === 'winter break', lbl('hall:Stern', at(2026, 12, 20)));
+check('winter: AFDC serves lunch Wed 12-09', !shut('hall:Arrillaga', at(2026, 12, 9, 11, 0)));
+const afdcDin = shut('hall:Arrillaga', at(2026, 12, 9, 17, 0));
+check('winter: AFDC closed for dinner Wed 12-09, reopens brunch Jan 2', afdcDin && afdcDin.reopens === 'brunch Jan 2', JSON.stringify(afdcDin));
+const afdc9 = L.hallHours(H, 'Arrillaga', at(2026, 12, 9));
+check('winter: AFDC lunch Wed 12-09 ends 2:00 pm (printed), not the regular 3:00', afdc9 && afdc9.Lunch[1] === '14:00', JSON.stringify(afdc9));
+check('winter: AFDC Tue 12-08 keeps regular hours', !L.hallHours(H, 'Arrillaga', at(2026, 12, 8)) && !shut('hall:Arrillaga', at(2026, 12, 8, 17, 0)));
+check('winter: AFDC open again brunch Sat 1-02', !shut('hall:Arrillaga', at(2027, 1, 2, 9, 30)));
+check('winter: GCC serves lunch 12-09, closed for its dinner', !shut('hall:GerhardCasper', at(2026, 12, 9, 11, 0)) && !!shut('hall:GerhardCasper', at(2026, 12, 9, 17, 0)));
+check('winter: FloMo serves dinner Fri 12-11, closed brunch Sat 12-12', !shut('hall:FlorenceMoore', at(2026, 12, 11, 17, 0)) && !!shut('hall:FlorenceMoore', at(2026, 12, 12, 10, 30)));
+check('winter: Lakeside and Stern serve brunch Sat 12-12, closed for dinner', ['Lakeside', 'Stern'].every(id => !shut('hall:' + id, at(2026, 12, 12, 9, 30)) && !!shut('hall:' + id, at(2026, 12, 12, 17, 0))));
+check('winter: Branner still closed Sun 1-03, open lunch Mon 1-04', !!shut('hall:Branner', at(2027, 1, 3, 12, 0)) && !shut('hall:Branner', at(2027, 1, 4, 11, 0)));
+const lateW = (id, y, mo, d) => L.lateClosure(H, id, halls[id].latenight, at(y, mo, d));
+check('winter: Arrillaga Nights served the night of Tue 12-08, closed 12-09', lateW('Arrillaga', 2026, 12, 8) === null && !!lateW('Arrillaga', 2026, 12, 9));
+check('winter: Arrillaga Nights back Tue 1-05', lateW('Arrillaga', 2027, 1, 5) === null && (lateW('Arrillaga', 2027, 1, 4) || {}).reopens === 'Jan 5');
+check('winter: Late Night @ Lakeside served Thu 12-10, closed Sun 12-13', lateW('Lakeside', 2026, 12, 10) === null && !!lateW('Lakeside', 2026, 12, 13));
+check('winter: TAP open Thu 12-10 noon, closed Fri 12-11 reopening Jan 4',
+  !wv('The Axe & Palm (TAP)', at(2026, 12, 10, 12, 0)).holiday && /reopens Jan 4/.test(wv('The Axe & Palm (TAP)', at(2026, 12, 11, 12, 0)).holiday || ''));
+check('winter: Med Café regular Thu 12-17, closed 12-18 reopening Jan 6',
+  !wv('Med Café', at(2026, 12, 17, 12, 0)).holiday && /reopens Jan 6/.test(wv('Med Café', at(2026, 12, 18, 12, 0)).holiday || ''));
+check('winter: Ray\'s Grill closes 12-12 under both spellings', !!shut('venue:Ray’s Grill', at(2026, 12, 12, 12, 0)) && !!shut("venue:Ray's Grill", at(2026, 12, 12, 12, 0)));
+check('winter: Cardinal Café (SRWC) closed 12-17', !!wv('Cardinal Café', at(2026, 12, 17, 12, 0)).holiday);
+check('winter: Verve closed 12-20', !!wv('Verve Coffee Roasters', at(2026, 12, 20, 12, 0)).holiday);
+check('winter: Subway back Sun 1-03, Panda still closed', !shut('venue:Subway', at(2027, 1, 3, 12, 0)) && !!shut('venue:Panda Express', at(2027, 1, 3, 12, 0)));
+check('winter: EVGR closed 1-06, reopens Jan 7', /reopens Jan 7/.test(wv('EVGR Pub & Brewery', at(2027, 1, 6, 18, 0)).holiday || ''));
+const zx = wv("Zaida's Kitchen", at(2026, 12, 25, 12, 0));
+check("winter: Zaida's closed Christmas Day, labelled winter break", !zx.open && /winter break/.test(zx.holiday || ''), JSON.stringify(zx));
+check("winter: Wetzel's closed New Year's Day", wv("Wetzel's Pretzels", at(2027, 1, 1, 12, 0)).open === false);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
