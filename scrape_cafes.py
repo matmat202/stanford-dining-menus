@@ -49,6 +49,10 @@ SINGLE_DAY = re.compile(r"\b(" + "|".join(DAYS) + r")\b", re.I)
 # "Thursday - Friday Closed" vanished. Break hours come from data/holidays.json instead.
 # Same pattern as check_hours.OVERRIDE (265a06d7), which hit this on the hall page.
 OVERRIDE = re.compile(r"(Week Hours|Break Hours|Holiday Hours|Closure)", re.I)
+# "Inside of The Axe & Palm": the line under a counter's name that marks it as a venue
+# within the block's venue. NEW strips the badge R&DE puts in front of that name.
+INSIDE = re.compile(r"^inside(?: of)?\s+(.{3,60})$", re.I)
+NEW = re.compile(r"^\s*new!?\s*", re.I)
 # navigation/marketing headings that are not venues
 NOT_VENUE = re.compile(r"^(top header|r&de|dining,|left column|middle column|right column|"
                        r"now offering|simple, delicious|footer|menu|search)\b", re.I)
@@ -118,27 +122,46 @@ def venues(page):
         desc = next((l for l in notes
                      if len(l) > 40 and not RANGE.search(l)
                      and l != name and not l.startswith(name)), "")
-        # R&DE often puts the day band on its own line and the times on the next
-        # ("Monday - Friday" / "Lunch 11:00 a.m. - 2:00 p.m."). Carry the most recent
-        # band forward within the block — the page groups them visually, so this is
-        # reading the structure, not guessing. A line with its own band overrides it.
-        wins, verbatim, band_ctx = [], [], ""
-        for l in lines:
-            b = BAND.search(l)
-            if b and not RANGE.search(l):
-                band_ctx = b.group(0)
-                continue
-            if not RANGE.search(l):
-                continue
-            verbatim.append(l)
-            got = parse_windows(l)
-            if not got and band_ctx:
-                got = parse_windows(f"{band_ctx} {l}")
-            wins.extend(got)
-        if not any(v["name"] == name for v in out):
-            out.append({"name": name, "description": desc[:240],
-                        "hours_text": verbatim, "windows": wins})
+        # A counter inside the venue, with hours of its own ("NEW! UMe Tea" / "Inside
+        # of The Axe & Palm" / "Hours ..."). On 2026-12-02 its weekday noon-midnight and
+        # weekend 2-8pm were TAP's third and fourth windows, so TAP read OPEN at 3pm on
+        # a Saturday when its kitchen opens at 5. It is its own venue, named the way
+        # R&DE's accepts table names it, so its pay badges and break closures attach.
+        sub = next((j for j, l in enumerate(lines) if j and INSIDE.match(l)), None)
+        found = [(name, desc, lines)]
+        if sub is not None:
+            host = INSIDE.match(lines[sub]).group(1)
+            inner = NEW.sub("", lines[sub - 1]).strip()
+            found = [(name, desc, lines[:sub - 1]),
+                     (f"{inner} inside {host}", f"Inside {host}.", lines[sub + 1:])]
+        for vname, vdesc, vlines in found:
+            wins, verbatim = hours(vlines)
+            if verbatim and not any(v["name"] == vname for v in out):
+                out.append({"name": vname, "description": vdesc[:240],
+                            "hours_text": verbatim, "windows": wins})
     return out
+
+
+def hours(lines):
+    """-> (windows, verbatim hour lines) for one venue's lines."""
+    # R&DE often puts the day band on its own line and the times on the next
+    # ("Monday - Friday" / "Lunch 11:00 a.m. - 2:00 p.m."). Carry the most recent
+    # band forward within the block — the page groups them visually, so this is
+    # reading the structure, not guessing. A line with its own band overrides it.
+    wins, verbatim, band_ctx = [], [], ""
+    for l in lines:
+        b = BAND.search(l)
+        if b and not RANGE.search(l):
+            band_ctx = b.group(0)
+            continue
+        if not RANGE.search(l):
+            continue
+        verbatim.append(l)
+        got = parse_windows(l)
+        if not got and band_ctx:
+            got = parse_windows(f"{band_ctx} {l}")
+        wins.extend(got)
+    return wins, verbatim
 
 
 def main():

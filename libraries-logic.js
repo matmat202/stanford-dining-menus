@@ -47,6 +47,13 @@
     return { open, close, rec: h };
   }
 
+  /** Does a span end on a later campus day? Labels are campus time, so the "(next day)"
+   *  beside them must be too: getDate() in the reader's zone put it after "9am – 10pm" for
+   *  a reader one hour east (10pm PT is midnight in Monterrey). */
+  function nextDay(sp) {
+    return !!sp && campus(sp.close).date !== campus(sp.open).date;
+  }
+
   /**
    * Status of a venue or sub-location from its seven date-keyed records.
    *
@@ -134,7 +141,7 @@
     return first ? { first, last, ahead: first > todayISO } : null;
   }
 
-  const api = { fmt12, span, libraryStatus, isLate, statusLabel, weekLabel, openCount, staleWeek };
+  const api = { fmt12, span, nextDay, libraryStatus, isLate, statusLabel, weekLabel, openCount, staleWeek };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LibraryLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

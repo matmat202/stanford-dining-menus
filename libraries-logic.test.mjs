@@ -224,6 +224,18 @@ console.log('\n8. against the real scraped payload, not a fabrication');
     L.fmt12(new Date('2026-10-19T08:00:00.000-07:00')));
   check('isLate is campus time under Monterrey (closes 20:30 PT = 21:30 CST)',
     L.isLate([rec('2026-10-19', 'Monday', '09:00', '20:30')]) === false);
+  // 2026-12-02 live: Terman and Lane read "9am – 10pm (next day)" on a Monterrey clock.
+  // Offsets spelled out: rec() stamps -07:00, and 10pm PDT is only 11pm in Monterrey.
+  const ten = L.span({ day: '2026-12-02', weekday: 'Wednesday', closed: false,
+    opens_at: '2026-12-02T09:00:00.000-08:00', closes_at: '2026-12-02T22:00:00.000-08:00' });
+  const mid = L.span({ day: '2026-12-02', weekday: 'Wednesday', closed: false,
+    opens_at: '2026-12-02T08:00:00.000-08:00', closes_at: '2026-12-03T00:00:00.000-08:00' });
+  check('a 10pm close is not "next day" under Monterrey', L.nextDay(ten) === false);
+  check('a midnight close is "next day" under Monterrey', L.nextDay(mid) === true);
+  process.env.TZ = 'Asia/Tokyo';
+  check('a 10pm close is not "next day" under Tokyo', L.nextDay(ten) === false);
+  check('a midnight close is "next day" under Tokyo', L.nextDay(mid) === true);
+  check('no span is not "next day"', L.nextDay(null) === false);
   process.env.TZ = 'America/Los_Angeles';
 }
 

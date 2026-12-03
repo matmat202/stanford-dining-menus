@@ -123,7 +123,7 @@
    * when R&DE's accepts table names it, or `pay: null` when it does not — which on that
    * table means "not a location accepting either", so filters treat it as no. Venues with
    * hours only on the Tresidder/Markets pages are appended; accepts rows with no hours
-   * anywhere (UMe Tea, the late-night halls) are appended with empty windows, so a
+   * anywhere (the late-night halls) are appended with empty windows, so a
    * "takes Meal Plan $" list is complete even where it cannot say open or closed.
    */
   function mergePay(cafeVenues, pay) {

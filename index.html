@@ -1025,7 +1025,7 @@ function renderLibraries(){
       li.append(dow);
       const sp=LL.span(hr);
       li.append(el('span','span',sp?`${LL.fmt12(sp.open)} – ${LL.fmt12(sp.close)}`
-        +(sp.close.getDate()!==sp.open.getDate()?' (next day)':''):'closed'));
+        +(LL.nextDay(sp)?' (next day)':''):'closed'));
       ul.append(li);
     });
     card.append(ul);
