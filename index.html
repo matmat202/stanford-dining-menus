@@ -682,9 +682,10 @@ function dayWord(i){
 
 function renderHalls(rows){
   const box=document.getElementById('halls');box.replaceChildren();
-  // a dish name appearing at exactly one hall this meal is worth flagging
+  // a dish name appearing at exactly one hall this meal is worth flagging; a hall the break
+  // schedule closes is not serving it, so it neither earns nor spoils an "only here"
   const freq={};
-  rows.forEach(r=>new Set(r.matched.map(x=>x.n)).forEach(n=>freq[n]=(freq[n]||0)+1));
+  rows.filter(r=>!r.st.holiday).forEach(r=>new Set(r.matched.map(x=>x.n)).forEach(n=>freq[n]=(freq[n]||0)+1));
   const shown=rows.filter(r=>r.matched.length&&(!openFilterActive()||r.st.k==='open'));
   const lapse=SpecialsLogic.lapsed(S.specials,parseDay(S.data.days[S.day]),S.data.meals[S.meal]);
   if(lapse&&shown.length){const n=el('div','hspecial lapse');n.append(el('b',null,'R&DE specials'));
@@ -732,7 +733,7 @@ function renderHalls(rows){
       line.append(document.createTextNode(sp.text));sum.append(line);}
     card.append(sum);
     const ul=el('ul','dishes');
-    r.matched.forEach(x=>ul.append(dishNode(x,freq[x.n]===1&&rows.length>1)));
+    r.matched.forEach(x=>ul.append(dishNode(x,!r.st.holiday&&freq[x.n]===1&&rows.length>1)));
     card.append(ul);box.append(card);
   });
   if(!shown.length){
@@ -749,7 +750,8 @@ function renderHalls(rows){
 
 function renderCompare(rows){
   const v=document.getElementById('view-compare');v.replaceChildren();
-  const cols=rows.filter(r=>r.matched.length&&(!openFilterActive()||r.st.k==='open'));
+  // A column per hall the break closes would set a menu nobody serves beside real ones.
+  const cols=rows.filter(r=>r.matched.length&&!r.st.holiday&&(!openFilterActive()||r.st.k==='open'));
   if(!cols.length){const e=el('div','empty');e.append(el('b',null,'Nothing to compare'));
     v.append(e);return;}
   const box=el('div','cmp'),t=el('table'),thead=el('thead'),tr=el('tr');

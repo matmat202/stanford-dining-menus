@@ -42,6 +42,18 @@ check('open with no location still first', W.rank(open(60), null) === 0);
 check('tight is still reachable', W.rank(open(15), W.reach(open(15), 571)) === 0);
 check('late sorts after soon', W.rank(open(5), late) > W.rank({ k: 'soon' }, null));
 check('late sorts before shut', W.rank(open(5), late) < W.rank({ k: 'shut' }, null));
+// statusFor's late-night status is k:'late' (not reach's 'late'): it is serving.
+const night = { k: 'late', txt: 'Late Night until 12am' };
+const shut = { k: 'shut', txt: 'opens 5pm' }, gone = { k: 'shut', txt: 'closed for winter break', holiday: true };
+check('late night sorts before shut', W.rank(night, null) < W.rank(shut, null), `${W.rank(night, null)} vs ${W.rank(shut, null)}`);
+check('late night sorts after open-but-unreachable', W.rank(night, null) > W.rank(open(5), late));
+check('late night sorts after soon', W.rank(night, null) > W.rank({ k: 'soon' }, null));
+check('closed for a holiday sorts after shut', W.rank(gone, null) > W.rank(shut, null), `${W.rank(gone, null)} vs ${W.rank(shut, null)}`);
+check('a neutral future-day status still ranks as shut', W.rank({ k: 'shut', txt: '5pm–8pm', neutral: true }, null) === W.rank(shut, null));
+// The sort itself, over three-plus halls misordered by name (a two-element sort hides comparator bugs).
+const halls = [['Arrillaga', gone], ['Branner', shut], ['Casper', gone], ['Lakeside', night], ['Wilbur', { k: 'soon' }]];
+const order = halls.slice().sort((a, b) => W.rank(a[1], null) - W.rank(b[1], null) || a[0].localeCompare(b[0])).map(h => h[0]);
+check('finals-week night order', order.join() === 'Wilbur,Lakeside,Branner,Arrillaga,Casper', order.join());
 
 console.log('\n4. wiring');
 const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
@@ -53,6 +65,9 @@ const pub = fs.existsSync(pubPath) ? fs.readFileSync(pubPath, 'utf8') : null;
 check('index.html loads walk-logic.js', html.includes('<script src="walk-logic.js"></script>'));
 check('statusFor reports minutes left when open', /k:'open',[^}]*left[,}]/.test(html));
 check('hall sort uses WalkLogic.rank', html.includes('WalkLogic.rank('));
+check('"only here" counts only halls not closed for a holiday', html.includes('rows.filter(r=>!r.st.holiday).forEach(r=>new Set'));
+check('a holiday-closed card flags nothing "only here"', html.includes('dishNode(x,!r.st.holiday&&freq[x.n]===1'));
+check('Compare drops holiday-closed halls', /const cols=rows\.filter\(r=>r\.matched\.length&&!r\.st\.holiday&&/.test(html));
 check('service worker precaches it', sw.includes("'./walk-logic.js'"));
 if (pub !== null) check('publish.sh copies it', /cp [^\n]*(\\\n[^\n]*)*walk-logic\.js/.test(pub));
 

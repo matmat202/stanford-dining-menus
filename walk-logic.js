@@ -40,10 +40,17 @@
     return { k: 'ok', walk };
   }
 
-  /** Sort rank: reachable open, then opening soon, then open-but-late, then shut. */
+  /** Sort rank: reachable open, then opening soon, then open-but-late, then serving late
+   * night, then shut, then shut for a holiday.
+   * Late night used to rank as shut, so at 9:30pm Sun-Thu Lakeside's Late Night card, the
+   * one place serving, sorted alphabetically behind four closed halls and was folded. And a
+   * hall the break schedule closes (st.holiday) sorted alphabetically among the merely-shut,
+   * so from Dec 9 Arrillaga, closed for winter break, headed every day's list. */
   function rank(st, r) {
     if (st.k === 'open') return r && r.k === 'late' ? 1.5 : 0;
-    return st.k === 'soon' ? 1 : 2;
+    if (st.k === 'soon') return 1;
+    if (st.k === 'late') return 1.75;
+    return st.holiday ? 3 : 2;
   }
 
   const api = { minutes, label, reach, rank, DETOUR, SPEED, TIGHT, WALKABLE };
