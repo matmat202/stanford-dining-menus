@@ -493,10 +493,11 @@ function statusFor(hall,date,mealName){
   const isToday=date.getTime()===today.getTime();
   if(!isToday)return{k:'shut',txt:`${fmt(w[0])}–${fmt(w[1])}`,neutral:true};
   const c=campusNow(),now=c.getHours()*60+c.getMinutes();
-  const late=(now<w[0]||now>w[1])&&!HolidayLogic.closure(S.holidays,'late:'+hall.id,c)
+  const late=(now<w[0]||now>=w[1])&&!HolidayLogic.closure(S.holidays,'late:'+hall.id,c)
     &&window.CafeLogic.lateNow(hall.latenight,c);
   if(late)return{k:'late',txt:`${late.label} until ${late.until}`};
-  if(now>=w[0]&&now<=w[1]){
+  // Half-open [start, end): at 7:00 a hall closing at 7:00 is closed, not "closes in 0 min".
+  if(now>=w[0]&&now<w[1]){
     const left=w[1]-now;
     return{k:'open',txt:left<=30?`closes in ${left} min`:`until ${fmt(w[1])}`,left};
   }
