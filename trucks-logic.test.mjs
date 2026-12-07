@@ -142,5 +142,59 @@ check('week groups 3 + 1, not 1 + 3',
   p.week.map(w => `${w.date}:${w.rows.length}`).join() === '2026-10-27:3,2026-10-29:1',
   p.week.map(w => `${w.date}:${w.rows.length}`).join());
 
+console.log('\n9. lapsed(): past the last dated shift the panel must say so');
+// through() takes the WHOLE served object, because that is what an on_lapse declaration
+// hands its function -- not the rows array that plan() takes.
+const SCHED = { trucks: [
+  T('2026-12-09', '10:00', '15:00', 'Wed'),
+  T('2026-12-11', '11:00', '14:00', 'Fri'),   // the real last day, listed in the middle
+  T('2026-12-07', '10:00', '15:00', 'Mon'),
+] };
+check('through() is the MAX date, not the first or last row',
+  L.through(SCHED) === '2026-12-11', String(L.through(SCHED)));
+check('through() of a file with no rows is null', L.through({ trucks: [] }) === null);
+check('through() of a not-loaded file is null', L.through(null) === null);
+
+// Both sides of the boundary. One side alone passes for a function that is always on,
+// and the other for one that is never on; the pair is what pins the day it flips.
+check('silent ON the last scheduled day', L.lapsed(SCHED, at(2026, 12, 11, 12, 0)) === null);
+check('silent a week inside coverage', L.lapsed(SCHED, at(2026, 12, 4, 12, 0)) === null);
+check('fires the day AFTER the last scheduled day, naming it',
+  L.lapsed(SCHED, at(2026, 12, 12, 12, 0)) === '2026-12-11',
+  String(L.lapsed(SCHED, at(2026, 12, 12, 12, 0))));
+check('still fires well past the end', L.lapsed(SCHED, at(2027, 1, 20, 12, 0)) === '2026-12-11');
+
+// 2026-12-12 is a SATURDAY. specials-logic skips weekends because R&DE's calendar is a
+// weeknight PDF; trucks are not weekday-only, so copying that guard here would make the
+// first wrong day silent -- which is exactly the day data-horizon probes.
+check('a Saturday past the end is a real lapse (no weekday rule)',
+  at(2026, 12, 12, 12, 0).getDay() === 6 && L.lapsed(SCHED, at(2026, 12, 12, 12, 0)) === '2026-12-11');
+check('a Sunday past the end is a real lapse too',
+  at(2026, 12, 13, 12, 0).getDay() === 0 && L.lapsed(SCHED, at(2026, 12, 13, 12, 0)) === '2026-12-11');
+
+check('an empty schedule does not claim a lapse', L.lapsed({ trucks: [] }, at(2026, 12, 12, 12, 0)) === null);
+check('a not-loaded file does not claim a lapse', L.lapsed(null, at(2026, 12, 12, 12, 0)) === null);
+check('a row with no date is ignored, not crashed on',
+  L.lapsed({ trucks: [{ vendor: 'x' }, T('2026-12-11', '1:00', '2:00', 'y')] },
+    at(2026, 12, 12, 12, 0)) === '2026-12-11');
+
+// The lapse is about the END of the schedule, never about one empty day inside it: a
+// Thursday with no trucks while Friday still has some is a true "none today", not a gap.
+check('a bare day INSIDE the schedule is not a lapse',
+  L.lapsed(SCHED, at(2026, 12, 10, 12, 0)) === null
+  && L.plan(SCHED.trucks, at(2026, 12, 10, 12, 0)).today.length === 0);
+
+// The served file must carry the declaration the page is judged on, and must NOT carry
+// `covers`, which would move the first wrong day off a weekend.
+import fs from 'fs';
+const LIVE = JSON.parse(fs.readFileSync(path.join(HERE, 'data', 'trucks.json'), 'utf8'));
+check('data/trucks.json declares on_lapse -> TruckLogic.lapsed',
+  LIVE.on_lapse && LIVE.on_lapse.module === 'trucks-logic.js' && LIVE.on_lapse.fn === 'lapsed'
+  && Array.isArray(LIVE.on_lapse.args) && LIVE.on_lapse.args.length === 0,
+  JSON.stringify(LIVE.on_lapse));
+check('data/trucks.json declares no `covers` (trucks are not weekday-only)',
+  LIVE.covers === undefined, String(LIVE.covers));
+check('the declaration points at a function that exists', typeof L[LIVE.on_lapse.fn] === 'function');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

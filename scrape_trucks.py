@@ -41,6 +41,14 @@ UA = "stanford-dining-menus/1.0 (+https://github.com/matmat202/stanford-dining-m
 
 RDE_URL = "https://rde.stanford.edu/dining-hospitality/mobile-food-vendors"
 CF_URL = "https://cityflavor.com/locations/stanford-university-y2e2/"
+
+# Past the last dated shift the panel names the day the schedules ran out instead of
+# claiming "No food trucks on campus today" (TruckLogic.lapsed). A constant, not derived
+# from the rows, so it survives every refill -- and not taken on trust: data-horizon's
+# HonestLapse runs `fn` against this very file past its last good day and inside it, and
+# fails if no SERVED page calls it. No `covers` key belongs beside it: trucks are not
+# weekday-only, so a Saturday past the last shift is a real lapse.
+ON_LAPSE = {"module": "trucks-logic.js", "fn": "lapsed", "args": []}
 Y2E2_PLACE = "South Services Rd, by Y2E2"
 
 MONTHS = {m: i for i, m in enumerate(
@@ -178,7 +186,7 @@ def build(rde_page, cf_page, today, previous=None):
     rows.sort(key=lambda r: (r["date"], r["open"] or "", r["vendor"]))
     return {"generated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
             "sources": {"rde": RDE_URL, "cityflavor": CF_URL},
-            "trucks": rows, "errors": errors}
+            "trucks": rows, "errors": errors, "on_lapse": ON_LAPSE}
 
 
 def pacific_today():

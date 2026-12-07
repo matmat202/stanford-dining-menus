@@ -179,6 +179,9 @@ button:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{
 /* ---------- hall cards ---------- */
 .tally{font-size:12.5px;color:var(--muted);margin:0 0 10px;font-variant-numeric:tabular-nums}
 .tally b{color:var(--ink);font-weight:600}
+/* the trucks panel past its last dated shift: a notice, not a tally (TruckLogic.lapsed) */
+.tally.lapse{padding:8px 12px;background:var(--surface);border-radius:10px;line-height:1.35}
+.tally.lapse b{font-weight:700;font-size:10px;letter-spacing:.06em;text-transform:uppercase;margin-right:6px;color:var(--muted)}
 .halls{display:grid;gap:10px}
 @media (min-width:680px){.halls{grid-template-columns:1fr 1fr;align-items:start}}
 .hall{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);
@@ -1164,10 +1167,20 @@ function renderTrucks(){
   if(!data){const e=el('div','empty');e.append(el('b',null,'Food trucks not loaded'));
     e.append(document.createTextNode('This section needs data/trucks.json.'));v.append(e);return;}
   const p=window.TruckLogic.plan(data.trucks,campusNow());
-  const lede=el('p','tally');
+  // Past the last dated shift the panel knows nothing, and "No food trucks on campus
+  // today" would be a claim about the world made from the absence of data. Name the day
+  // the schedules ran out instead; the generic empty box below is then suppressed,
+  // because this notice says the same thing and says which date.
+  const lapse=window.TruckLogic.lapsed(data,campusNow());
+  const lede=el('p','tally'+(lapse&&!p.today.length?' lapse':''));
   if(p.today.length){
     lede.append(el('b',null,String(p.openNow)),
       document.createTextNode(` of ${p.today.length} food truck${p.today.length===1?'':'s'} serving now`));
+  }else if(lapse){
+    const end=new Date(lapse+'T12:00:00');
+    lede.append(el('b',null,'Truck schedules'),document.createTextNode(
+      ` Both schedules ran through ${end.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}; `
+      +"neither R&DE nor City Flavor has posted the next one yet, so this is not a quiet day — it is a gap in the data."));
   }else lede.textContent='No food trucks on campus today.';
   v.append(lede);
   p.today.forEach(r=>v.append(truckCard(r,r.st)));
@@ -1176,7 +1189,7 @@ function renderTrucks(){
     v.append(el('h3','truckday',`${DOW[dt.getDay()]} ${dt.getMonth()+1}/${dt.getDate()}`));
     w.rows.forEach(r=>v.append(truckCard(r,null)));
   });
-  if(!p.today.length&&!p.week.length){
+  if(!p.today.length&&!p.week.length&&!lapse){
     const e=el('div','empty');e.append(el('b',null,'No upcoming trucks listed'));
     e.append(document.createTextNode('Neither schedule lists a truck from today on. They are usually posted a week ahead.'));v.append(e);}
   const note=el('p','tally');
