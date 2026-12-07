@@ -197,6 +197,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{
 .hspecial b{font-weight:700;font-size:10px;letter-spacing:.06em;text-transform:uppercase;margin-right:6px;color:var(--muted)}
 .hspecial.event{color:var(--ink)} .hspecial.event b{color:var(--accent)}
 .hspecial.lapse{margin:0 0 10px;padding:8px 12px;background:var(--surface);border-radius:10px;color:var(--muted)}
+.hspecial.breaknote{color:var(--ink)}
 .hstat{grid-column:2;grid-row:1/span 2;text-align:right;font-size:11.5px;line-height:1.5}
 .pill{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.06em;
   text-transform:uppercase;padding:2.5px 7px;border-radius:99px;white-space:nowrap}
@@ -480,7 +481,7 @@ function statusFor(hall,date,mealName){
   const w=windowFor(hall,date,mealName);
   // A hall the break PDF closes keeps its regular hours on R&DE's hours page, and may keep
   // menus in the menu app, so ask the break schedule first, at the meal's start.
-  const at=new Date(date);if(w)at.setHours(0,w[0]);else at.setHours(12);
+  const at=mealAt(hall,date,mealName);
   const shut=HolidayLogic.closure(S.holidays,'hall:'+hall.id,at);
   if(shut)return{k:'shut',txt:`closed for ${shut.label} — reopens ${shut.reopens}`,holiday:true};
   if(!w){
@@ -511,6 +512,18 @@ function statusFor(hall,date,mealName){
   }
   return{k:'shut',txt:`closed ${fmt(w[1])}`};
 }
+
+// Inside the statusFor..dishMatches span: status-edge.test.mjs evaluates that slice.
+/** The moment to ask the break schedule about a hall's meal: its start, else noon. */
+function mealAt(hall,date,mealName){
+  const w=windowFor(hall,date,mealName);
+  const at=new Date(date);if(w)at.setHours(0,w[0]);else at.setHours(12);
+  return at;
+}
+
+/** Halls with regular hours (EVGR has none and publishes no menu), as hallsClosed input. */
+const breakInput=(halls,atFor)=>halls.filter(h=>h.hours&&Object.keys(h.hours).length)
+  .map(h=>({id:h.id,name:h.name,at:atFor(h)}));
 
 function dishMatches(x){
   for(const t of S.diets)if(!x.t.includes(t))return false;
@@ -693,8 +706,19 @@ function renderHalls(rows){
   const freq={};
   rows.filter(r=>!r.st.holiday).forEach(r=>new Set(r.matched.map(x=>x.n)).forEach(n=>freq[n]=(freq[n]||0)+1));
   const shown=rows.filter(r=>r.matched.length&&(!openFilterActive()||r.st.k==='open'));
-  const lapse=SpecialsLogic.lapsed(S.specials,parseDay(S.data.days[S.day]),S.data.meals[S.meal]);
-  if(lapse&&shown.length){const n=el('div','hspecial lapse');n.append(el('b',null,'R&DE specials'));
+  // A hall the break closes and R&DE publishes no menu for has no card, so without this it
+  // just vanishes; and when every hall is closed the generic empty box read as broken.
+  const date=parseDay(S.data.days[S.day]),meal=S.data.meals[S.meal];
+  const brk=HolidayLogic.hallsClosed(S.holidays,breakInput(S.data.halls,h=>mealAt(h,date,meal)));
+  const carded=new Set(rows.map(r=>r.hall.id));
+  const brkLine=brk&&(brk.all?brk:HolidayLogic.hallsClosed(S.holidays,
+    breakInput(S.data.halls.filter(h=>!carded.has(h.id)),h=>mealAt(h,date,meal))));
+  if(brkLine){const n=el('div','hspecial lapse breaknote');
+    n.append(el('b',null,brk.label));
+    n.append(document.createTextNode(HolidayLogic.closedSentence({...brkLine,all:brk.all},'')));
+    box.append(n);}
+  const lapse=SpecialsLogic.lapsed(S.specials,date,meal);
+  if(lapse&&shown.length&&!(brk&&brk.all)){const n=el('div','hspecial lapse');n.append(el('b',null,'R&DE specials'));
     const end=parseDay(lapse.slice(5,7)+'/'+lapse.slice(8)+'/'+lapse.slice(0,4));
     n.append(document.createTextNode(`The dinner-specials calendar ran through ${end.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}; R&DE hasn't posted the next one yet.`));
     box.append(n);}
@@ -742,7 +766,7 @@ function renderHalls(rows){
     r.matched.forEach(x=>ul.append(dishNode(x,!r.st.holiday&&freq[x.n]===1&&rows.length>1)));
     card.append(ul);box.append(card);
   });
-  if(!shown.length){
+  if(!shown.length&&!(brk&&brk.all)){
     const e=el('div','empty');
     e.append(el('b',null,rows.length?'Nothing matches':'Nothing served'));
     e.append(document.createTextNode(rows.length
@@ -1279,6 +1303,14 @@ function syncHash(){
   }catch{}
 }
 
+// Menus that no longer cover today are what a whole break looks like (the publish gate
+// refuses a near-empty scrape), so the stale banner has to say what today actually is.
+function renderStaleBreak(){
+  const sb=document.getElementById('stale-break');
+  if(sb)sb.textContent=HolidayLogic.closedSentence(
+    HolidayLogic.hallsClosed(S.holidays,breakInput(S.data.halls,()=>campusNow())),'Today');
+}
+
 let saidTally=null;
 function render(){
   // Rebuilding the buttons drops focus to <body>; put it back in the same slot.
@@ -1301,6 +1333,7 @@ function render(){
   // (AX-tree probe of the live page, 2026-10-26: no live region at all).
   if(saidTally!==null&&saidTally!==t.textContent)document.getElementById('said').textContent=t.textContent;
   saidTally=t.textContent;
+  renderStaleBreak();
 
   document.getElementById('view-halls').classList.toggle('hidden',S.view!=='halls');
   document.getElementById('view-compare').classList.toggle('hidden',S.view!=='compare');
@@ -1358,6 +1391,7 @@ function boot(d){
     w.textContent=ti<0
       ?`These menus were read ${when.toLocaleDateString('en-US',{timeZone:window.CafeLogic.CAMPUS_TZ})} and no longer cover today.`
       :`These menus are ${Math.floor(hoursOld)} hours old; R&DE may have changed them since.`;
+    if(ti<0){const b=el('span');b.id='stale-break';w.append(' ',b);}
     document.getElementById('stale').append(w);
   }
   document.getElementById('gaps').textContent=
@@ -1446,7 +1480,7 @@ fetch('data/trucks.json').then(r=>r.ok?r.json():null)
   .then(c=>{S.trucks=c;if(S.data&&S.view==='trucks')renderTrucks();}).catch(()=>{});
 // R&DE's break schedule (data/holidays.json). Absent outside a break, which is the normal case.
 fetch('data/holidays.json').then(r=>r.ok?r.json():null)
-  .then(c=>{S.holidays=c;if(!S.data)return;if(S.view==='halls')render();else if(S.view==='cafes'&&S.cafes)renderCafes();}).catch(()=>{});
+  .then(c=>{S.holidays=c;if(!S.data)return;renderStaleBreak();if(S.view==='halls')render();else if(S.view==='cafes'&&S.cafes)renderCafes();}).catch(()=>{});
 fetch('data/specials.json').then(r=>r.ok?r.json():null)
   .then(c=>{S.specials=c;if(S.data&&S.view==='halls')render();}).catch(()=>{});
 

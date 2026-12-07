@@ -181,5 +181,37 @@ const zx = wv("Zaida's Kitchen", at(2026, 12, 25, 12, 0));
 check("winter: Zaida's closed Christmas Day, labelled winter break", !zx.open && /winter break/.test(zx.holiday || ''), JSON.stringify(zx));
 check("winter: Wetzel's closed New Year's Day", wv("Wetzel's Pretzels", at(2027, 1, 1, 12, 0)).open === false);
 
+// --- the Halls view's break notice: which halls are closed, grouped by when they reopen.
+// The order and names are the payload's, so build the input the way index.html does.
+const ORDER = ['Arrillaga', 'Branner', 'FlorenceMoore', 'GerhardCasper', 'Lakeside', 'Ricker', 'Stern', 'Wilbur'];
+const hin = t => ORDER.map(id => ({ id, name: halls[id].name, at: t }));
+const hc = t => L.hallsClosed(H, hin(t));
+const mid = hc(at(2026, 12, 15, 12, 0));
+check('hallsClosed: mid-break every hall is closed', !!mid && mid.all === true, JSON.stringify(mid));
+check('hallsClosed: mid-break groups by reopening, in payload order',
+  JSON.stringify(mid && mid.groups) === JSON.stringify([
+    { reopens: 'brunch Jan 2', names: ['Arrillaga Family', 'Florence Moore', 'Lakeside', 'Ricker', 'Stern', 'Wilbur'] },
+    { reopens: 'lunch Jan 4', names: ['Branner', 'Gerhard Casper'] }]), JSON.stringify(mid && mid.groups));
+check('closedSentence: all closed, today form', L.closedSentence(mid, 'Today') ===
+  'Today every dining hall is closed for winter break. Arrillaga Family, Florence Moore, Lakeside, Ricker, Stern and Wilbur reopen brunch Jan 2; Branner and Gerhard Casper reopen lunch Jan 4.',
+  L.closedSentence(mid, 'Today'));
+check('closedSentence: all closed, meal form starts "Every"', /^Every dining hall is closed for winter break\. /.test(L.closedSentence(mid, '')), L.closedSentence(mid, ''));
+const thu = hc(at(2026, 12, 10, 12, 0));
+check('hallsClosed: Thu 12-10 lunch, only Arrillaga and Gerhard Casper', !!thu && thu.all === false
+  && JSON.stringify(thu.groups.map(g => g.names)) === JSON.stringify([['Arrillaga Family'], ['Gerhard Casper']]), JSON.stringify(thu));
+check('closedSentence: partial lists each hall with its reopening', L.closedSentence(thu, '') ===
+  'Closed for winter break: Arrillaga Family (reopens brunch Jan 2), Gerhard Casper (reopens lunch Jan 4).', L.closedSentence(thu, ''));
+// Lakeside and Stern serve Saturday brunch until 13:30 Dec 12: the last open minute and the first shut one.
+check('hallsClosed: Sat 12-12 13:29, Lakeside and Stern still serving', hc(at(2026, 12, 12, 13, 29)).all === false);
+check('hallsClosed: Sat 12-12 13:30, every hall closed', hc(at(2026, 12, 12, 13, 30)).all === true);
+check('hallsClosed: a normal day returns null and an empty sentence',
+  hc(at(2026, 12, 7, 12, 0)) === null && L.closedSentence(null, 'Today') === '');
+const jan2 = hc(at(2027, 1, 2, 10, 0));
+check('hallsClosed: brunch Jan 2, only Branner and Gerhard Casper still closed', !!jan2 && jan2.all === false
+  && JSON.stringify(jan2.groups) === JSON.stringify([{ reopens: 'lunch Jan 4', names: ['Branner', 'Gerhard Casper'] }]), JSON.stringify(jan2));
+check('closedSentence: one hall in a group "reopens"', L.closedSentence(L.hallsClosed(H, [{ id: 'Branner', name: 'Branner', at: at(2026, 12, 15) }]), '') ===
+  'Every dining hall is closed for winter break. Branner reopens lunch Jan 4.');
+check('hallsClosed: no schedule loaded is null', L.hallsClosed(null, hin(at(2026, 12, 15))) === null);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

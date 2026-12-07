@@ -100,7 +100,43 @@
     return closure(H, `late:${id}`, at);
   }
 
-  const api = { dayKey, stamp, labelAt, closure, dayHours, venueStatus, hallHours, lateClosure };
+  /** Which of `halls` ([{id, name, at}], `at` the campus-clock moment to ask about each) the
+   *  break closes -> {label, all, groups: [{reopens, names}]} in `halls` order, or null when
+   *  none is. `all` is every hall given, which is what a whole break looks like: from Dec 12
+   *  13:30 every hall is shut until Jan 2, the scrape then finds too few menus to pass the
+   *  publish gate, and the page was left showing last week's halls with their hours and no
+   *  word that today none of them serves. */
+  function hallsClosed(H, halls) {
+    const groups = [];
+    let label = null;
+    for (const h of halls) {
+      const c = closure(H, `hall:${h.id}`, h.at);
+      if (!c) continue;
+      label = label || c.label;
+      const g = groups.find(x => x.reopens === c.reopens);
+      if (g) g.names.push(h.name); else groups.push({ reopens: c.reopens, names: [h.name] });
+    }
+    if (!groups.length) return null;
+    const n = groups.reduce((s, g) => s + g.names.length, 0);
+    return { label, all: n === halls.length, groups };
+  }
+
+  const andList = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`;
+
+  /** hallsClosed's answer as one sentence. `when` leads the all-closed form ('Today' or
+   *  ''), because the stale-menus banner speaks about today and the Halls view about the
+   *  meal on screen. */
+  function closedSentence(r, when) {
+    if (!r) return '';
+    if (r.all) {
+      const lead = `${when ? when + ' every' : 'Every'} dining hall is closed for ${r.label}.`;
+      const re = r.groups.map(g => `${andList(g.names)} ${g.names.length === 1 ? 'reopens' : 'reopen'} ${g.reopens}`);
+      return `${lead} ${re.join('; ')}.`;
+    }
+    return `Closed for ${r.label}: ${r.groups.flatMap(g => g.names.map(n => `${n} (reopens ${g.reopens})`)).join(', ')}.`;
+  }
+
+  const api = { dayKey, stamp, labelAt, closure, dayHours, venueStatus, hallHours, lateClosure, hallsClosed, closedSentence };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.HolidayLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);
