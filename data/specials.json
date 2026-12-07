@@ -1,5 +1,5 @@
 {
- "fetched": "2026-12-06T22:40:46-06:00",
+ "fetched": "2026-12-07T00:52:23-06:00",
  "page": "https://rde.stanford.edu/dining-hospitality/dining-locations-hours",
  "sources": [
   {
@@ -312,5 +312,12 @@
   }
  ],
  "errors": [],
- "covers": "weekdays"
+ "covers": "weekdays",
+ "on_lapse": {
+  "module": "specials-logic.js",
+  "fn": "lapsed",
+  "args": [
+   "Dinner"
+  ]
+ }
 }

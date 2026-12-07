@@ -331,6 +331,17 @@ def covers(specials):
     return "every day" if days & {5, 6} else "weekdays"
 
 
+# The panel does not go silent when the calendar runs out: index.html calls
+# SpecialsLogic.lapsed() and prints "the dinner-specials calendar ran through <end>;
+# R&DE hasn't posted the next one yet." bin/horizon reads this to know the stale page
+# tells the visitor the truth, so the row is an ordinary horizon needing a booked look
+# rather than "the live page is wrong". It is a property of the SITE CODE, not of the
+# rows, so unlike `covers` it is a constant here -- and it is not taken on trust:
+# data-horizon's HonestLapse runs `fn` against this very file past the last good day and
+# inside it, and fails if a served page does not call it.
+ON_LAPSE = {"module": "specials-logic.js", "fn": "lapsed", "args": ["Dinner"]}
+
+
 def main():
     page = fetch(PAGE)
     links = pdf_links(page)
@@ -349,6 +360,7 @@ def main():
         return 1
     out["specials"].sort(key=lambda r: (r["date"], r["hall"]))
     out["covers"] = covers(out["specials"])
+    out["on_lapse"] = ON_LAPSE
     tmp = OUT + ".tmp"
     with open(tmp, "w") as f:
         json.dump(out, f, indent=1)
