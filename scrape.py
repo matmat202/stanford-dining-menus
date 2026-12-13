@@ -95,6 +95,21 @@ def _span(li, cls):
     return _clean(inner)
 
 
+def markup_present(body):
+    """True when the response carries list markup at all.
+
+    The dish gate used to stand on volume alone ("fewer than N dishes means upstream
+    changed"), which cannot tell a closed hall from a blind parser: both return zero.
+    Measured 2026-12-13 against R&DE, they are not alike in the body —
+      served slot (Wilbur 12/13 Lunch):  74,436 bytes, 20 <li>, 20 clsMenuItem
+      closed slot (Wilbur 12/16 Lunch):  26,096 bytes,  0 <li>,  0 clsMenuItem
+    A closed slot carries no <li> whatsoever, so "<li> present but nothing parsed" is
+    the parser going blind, and it is visible on one slot in a term-full week too —
+    which the volume threshold never was.
+    """
+    return re.search(r'<li\b', body) is not None
+
+
 def parse_menu(body):
     """Extract dishes from a menu response.
 
@@ -144,6 +159,8 @@ def scrape(days=None, halls=None, meals=None, verbose=True):
     out = {"source": URL, "scraped_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
            "halls": halls, "days": days, "meals": meals, "menus": {}}
     errors = 0
+    scanned = 0
+    blind = []
     for hall in halls:
         for day in days:
             for meal in meals:
@@ -160,10 +177,17 @@ def scrape(days=None, halls=None, meals=None, verbose=True):
                     continue
                 if items:
                     out["menus"][key] = items
+                elif markup_present(body):
+                    blind.append(key)
+                scanned += 1
                 if verbose:
-                    print(f"  {key}: {len(items)} items", file=sys.stderr)
+                    print(f"  {key}: {len(items)} items"
+                          f"{'  !! list markup present but nothing parsed' if not items and markup_present(body) else ''}",
+                          file=sys.stderr)
                 time.sleep(POLITE_DELAY)
     out["errors"] = errors
+    out["slots_scanned"] = scanned
+    out["slots_blind"] = sorted(blind)
     return out
 
 

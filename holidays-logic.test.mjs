@@ -143,7 +143,8 @@ check('a hall closure does not leak into its late-night line (Lakeside hall stay
 
 // --- winter break 2026, from R&DE's SDHA_2026_Dining_Retail_Winter_Break_Schedules.pdf
 // (projects/holiday-hours/2026_winter_break_dining.pdf), read from the rendered pages, then
-// AMENDED by its _2.pdf of 12-04 (…_v2.pdf): AFDC lunch 1:30, GCC shut after dinner 12-08, EVGR 12-12.
+// AMENDED by its _2.pdf of 12-04 (…_v2.pdf): AFDC lunch 1:30, GCC shut after dinner 12-08, EVGR 12-12;
+// and again by _3.pdf of 12-08 (…_v3.pdf): GCC back to after lunch 12-09, SAJJ 12-18 -> 12-11.
 // Finals week is when students check this page hardest, and the first closures land in it.
 const wv = (name, t) => L.venueStatus(H, name, win(name), t);
 const lbl = (key, t) => (shut(key, t) || {}).label;
@@ -159,7 +160,11 @@ check('winter: AFDC lunch Wed 12-09 ends 1:30 pm (printed, amended from 2:00), n
 check('winter: AFDC closed at 1:45 pm Wed 12-09 (the amended 1:30 close)', !!shut('hall:Arrillaga', at(2026, 12, 9, 13, 45)));
 check('winter: AFDC Tue 12-08 keeps regular hours', !L.hallHours(H, 'Arrillaga', at(2026, 12, 8)) && !shut('hall:Arrillaga', at(2026, 12, 8, 17, 0)));
 check('winter: AFDC open again brunch Sat 1-02', !shut('hall:Arrillaga', at(2027, 1, 2, 9, 30)));
-check('winter: GCC serves dinner Tue 12-08, closed lunch Wed 12-09 (amended: was after lunch 12-09)', !shut('hall:GerhardCasper', at(2026, 12, 8, 17, 30)) && !!shut('hall:GerhardCasper', at(2026, 12, 9, 11, 0)));
+check('winter: GCC serves lunch Wed 12-09, closed for dinner (_3 restores after lunch 12-09; _2 said after dinner 12-08)', !shut('hall:GerhardCasper', at(2026, 12, 9, 12, 0)) && !!shut('hall:GerhardCasper', at(2026, 12, 9, 17, 30)));
+const sajjW = t => L.venueStatus(H, 'SAJJ Mediterranean', win('SAJJ Mediterranean'), t);
+check('winter: SAJJ closed Mon 12-14 noon, reopens Jan 4 (_3 moved its close from 12-18 to 12-11)', !sajjW(at(2026, 12, 14, 12, 0)).open && /reopens Jan 4/.test(sajjW(at(2026, 12, 14, 12, 0)).holiday || ''), JSON.stringify(sajjW(at(2026, 12, 14, 12, 0))));
+check('winter: SAJJ keeps regular hours Fri 12-11 noon', !sajjW(at(2026, 12, 11, 12, 0)).holiday, JSON.stringify(sajjW(at(2026, 12, 11, 12, 0))));
+check('winter: Decadence still open Mon 12-14 noon (SAJJ alone moved)', !L.venueStatus(H, 'Decadence', win('Decadence'), at(2026, 12, 14, 12, 0)).holiday);
 check('winter: FloMo serves dinner Fri 12-11, closed brunch Sat 12-12', !shut('hall:FlorenceMoore', at(2026, 12, 11, 17, 0)) && !!shut('hall:FlorenceMoore', at(2026, 12, 12, 10, 30)));
 check('winter: Lakeside and Stern serve brunch Sat 12-12, closed for dinner', ['Lakeside', 'Stern'].every(id => !shut('hall:' + id, at(2026, 12, 12, 9, 30)) && !!shut('hall:' + id, at(2026, 12, 12, 17, 0))));
 check('winter: Branner still closed Sun 1-03, open lunch Mon 1-04', !!shut('hall:Branner', at(2027, 1, 3, 12, 0)) && !shut('hall:Branner', at(2027, 1, 4, 11, 0)));

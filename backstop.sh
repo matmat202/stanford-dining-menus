@@ -58,14 +58,8 @@ for t in *.test.mjs; do
     exit 1
   fi
 done
-python3 - <<'PY'
-import json, sys
-d = json.load(open("data/site.json"))
-n, dishes = len(d["menus"]), len(d["dishes"])
-if n < 60 or dishes < 120:
-    sys.exit(f"REFUSING TO PUBLISH: only {n} menus / {dishes} distinct dishes — upstream likely changed")
-print(f"gate ok: {n} menus, {dishes} distinct dishes")
-PY
+# Same gate as publish.sh, same file, keyed to this layout ($DINING_SITE is "." here).
+python3 check_volume.py "$DINING_SITE"
 
 [ "$PUSH" = 1 ] || { echo "built; not pushing (no --push)"; exit 0; }
 git add data/site.json data/cafes.json

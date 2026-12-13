@@ -7,9 +7,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const S = require(path.join(HERE, 'saved-logic.js'));
 
-let pass = 0, fail = 0;
+let pass = 0, fail = 0, skipped = 0;
 const check = (n, c, d = '') => c ? (pass++, console.log(`  ok   ${n}`))
                                   : (fail++, console.log(`  FAIL ${n}${d ? '  — ' + d : ''}`));
+/* A live-payload probe whose precondition the week itself can remove. Printed, never
+ * silently passed, and counted in the summary so a skip that becomes permanent shows. */
+const skip = (n, why) => { skipped++; console.log(`  SKIP ${n}  — ${why}`); };
 
 const data = {
   halls: [{ name: 'Arrillaga' }, { name: 'Wilbur' }],
@@ -81,11 +84,24 @@ console.log('\n6. against the real payload');
   const real = JSON.parse(fs.readFileSync(path.join(HERE, 'data', 'site.json'), 'utf8'));
   const ri = S.buildIndex(real);
   check('every dish index resolves', real.dishes.every((_, i) => ri.has(i)));
-  const staples = real.dishes
-    .map((d, i) => ({ n: d.n, r: S.servingsFor(i, ri, real, new Date(2026, 9, 17, 6)) }))
-    .filter(x => x.r.everyday);
-  check('staples detected and summarised', staples.length > 0, `${staples.length} dishes`);
-  console.log(`       summarised as "most days": ${staples.length} of ${real.dishes.length}`);
+  // `everyday` needs a dish on MANY_DAYS DISTINCT days, so the probe is only meaningful
+  // when the rolling week carries that many serving days at all. Over winter break
+  // (2026-12-10: halls serve 12/10-12/13, then close) it carries four, and no dish can
+  // reach the threshold however correct the payload and the summariser both are. Pinning
+  // it unconditionally red a correct build and refused the publish. The threshold itself
+  // is covered synthetically in sections 5 and 7 ("5 days is everyday", "4 days is not"),
+  // which run every week regardless of what R&DE is serving.
+  const servingDays = new Set(Object.keys(real.menus).map(k => k.split('|')[1])).size;
+  if (servingDays < S.MANY_DAYS) {
+    skip('staples detected and summarised',
+      `only ${servingDays} of ${real.days.length} days carry menus, under MANY_DAYS=${S.MANY_DAYS}`);
+  } else {
+    const staples = real.dishes
+      .map((d, i) => ({ n: d.n, r: S.servingsFor(i, ri, real, new Date(2026, 9, 17, 6)) }))
+      .filter(x => x.r.everyday);
+    check('staples detected and summarised', staples.length > 0, `${staples.length} dishes`);
+    console.log(`       summarised as "most days": ${staples.length} of ${real.dishes.length}`);
+  }
   check('no serving list ever exceeds the cap',
     real.dishes.every((_, i) => S.servingsFor(i, ri, real).shown.length <= S.MAX_SHOWN));
 }
@@ -378,5 +394,5 @@ console.log('\nN+1. how often (history.json seen/archived)');
   }
 }
 
-console.log(`\n${pass} passed, ${fail} failed\n`);
+console.log(`\n${pass} passed, ${fail} failed${skipped ? `, ${skipped} skipped` : ''}\n`);
 process.exit(fail ? 1 : 0);

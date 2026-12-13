@@ -143,8 +143,43 @@ def runs_of(line):
 # start at 1060.4. Line spacing cannot tell them apart (cell gaps reach 59, gaps between
 # bars go down to 53), which is why the nearest-bar rule sliced tall cells.
 CENTRE_TOL, X0_SPREAD, LINE_GAP = 4.0, 8.0, 70.0
+# How far below/above every bar a weekday run may sit and still belong to one. Page furniture
+# (the Dec 7-11 greeting, the QR pointer) sits under all the bars, and until this bound it was
+# handed to the NEAREST bar and published as that hall's special. Measured over the four
+# fixtures: real calendar content reaches 86.6 (Nov 23's tall Thanksgiving cell), furniture
+# starts at 158.3. The bound is what makes the FOOTER/NOTICE wordings safe to widen -- reword
+# one and it is refused here rather than served as a dinner.
+OFF_BAND = 120.0
 CLOSED = re.compile(r"\bwill be closed\b|\bclosed and reopen", re.I)
-NOTICE = re.compile(r"scan the qr code for .*hours of operation", re.I)
+NOTICE = re.compile(r"scan the qr code for .*(?:hours of operation|reopening information)", re.I)
+# Winter-break closures, new in the Dec 7-11 calendar. Unlike Thanksgiving's, these are not
+# labelled bars in the Sunday cell: they sit in a weekday cell INSIDE a hall's band ("Closed
+# after Dinner for Winter Break" in Casper's Tuesday, "Closed after Lunch (1:30pm) for Winter
+# Break" in AFDC's Wednesday), or in the Saturday cell, two of them in the one column.
+# A notice is not a special -- it ENDS the hall's bar, so nothing is emitted from that day on.
+# "after Dinner" is the one wording that still serves that night, and it says so; any other
+# wording stops the bar at the notice's own day, which understates by at most one night and
+# never invents a special. Dropping the notice alone would be worse than erroring: Monday's
+# special would then be claimed for a hall that had shut.
+WINTER = re.compile(r"^closed\s+(?:for|after\s+(?P<meal>\w+)[^|]*?\s+for)\s+winter\s+break\b", re.I)
+# Page furniture: the holiday greeting and the "serving you in 2027" line. Recognised by
+# wording, in any column -- anything else still lands in `errors` and refuses the file.
+FOOTER = re.compile(r"wishes you and your loved ones|we look forward to serving you", re.I)
+
+
+def blocks_of(runs):
+    """Runs of ONE column grouped into contiguous blocks; a gap over LINE_GAP starts a new one.
+
+    The Saturday column of the Dec 7-11 calendar holds two separate closure notices, so
+    joining the whole column (as the single-notice rule does) reads them as one sentence.
+    """
+    out = []
+    for r in sorted(runs, key=lambda r: r["y"]):
+        if out and r["y"] - out[-1][-1]["y"] <= LINE_GAP:
+            out[-1].append(r)
+        else:
+            out.append([r])
+    return out
 
 
 def centred_cells(runs):
@@ -224,6 +259,28 @@ def parse(pdf_words):
             cell = sorted((r for r in runs if col(r["x0"]) == c), key=lambda r: r["y"])
             if cell and NOTICE.fullmatch(" ".join(r["text"] for r in cell)):
                 runs = [r for r in runs if col(r["x0"]) != c]
+        # Winter-break closure notices and page furniture, in ANY column, block by block.
+        # A closure inside Monday-Friday is remembered as a stop for the band it sits in and
+        # applied once the anchors exist; everything matched here leaves the runs, so it can
+        # never be emitted as a special.
+        stops = []
+        for c in range(7):
+            for blk in blocks_of([r for r in runs if col(r["x0"]) == c]):
+                text = " ".join(r["text"] for r in blk)
+                wm = WINTER.match(text)
+                if not (wm or FOOTER.search(text) or NOTICE.fullmatch(text)):
+                    continue
+                if wm and 1 <= c <= 5:
+                    serves_dinner = (wm.group("meal") or "").lower() == "dinner"
+                    stops.append({"y": (blk[0]["y"] + blk[-1]["y"]) / 2, "col": c + serves_dinner})
+                dropped = {id(r) for r in blk}
+                runs = [r for r in runs if id(r) not in dropped]
+        # Anything still saying "Closed" is a closure notice in wording this does not know.
+        # Inside a band it would otherwise be served AS that hall's dinner -- the OFF_BAND
+        # bound cannot see it, because it sits exactly where the hall's own text sits.
+        for r in runs:
+            if re.match(r"\s*closed\b", r["text"], re.I):
+                errors.append(f"week {k + 1}: unrecognised closure notice: {r['text']!r}")
         # Band anchors: a labelled run starting in the Monday cell.
         anchors = []
         for r in runs:
@@ -237,6 +294,9 @@ def parse(pdf_words):
         if not anchors:
             errors.append(f"week {k + 1}: no labelled hall bars")
             continue
+        for s in stops:
+            band = min(anchors, key=lambda a: abs(a["y"] - s["y"]))
+            band["stop"] = min(band.get("stop", 6), s["col"])
         # Centred cells in Tuesday-Friday go whole to every bar they span (Thanksgiving: six
         # halls), or to the nearest bar if they span none; everything else, run by run.
         taken = set()
@@ -247,9 +307,15 @@ def parse(pdf_words):
                 # A band is its label line through its wrapped lines: AFDC's Nov 23 bar
                 # wraps to the line where Thanksgiving's cell starts, 37 below the label.
                 inside = [a for a in anchors if y0 - 20 <= a["y1"] and a["y"] <= y1 + 20]
-                for band in inside or [min(anchors, key=lambda a: abs(a["y"] - (y0 + y1) / 2))]:
-                    band["cells"].setdefault(c, []).append({"x0": cell[0]["x0"], "y": y0, "text": text})
                 taken.update(id(q["_src"]) for q in cell)
+                if not inside:
+                    near = min(anchors, key=lambda a: band_dist(a, (y0 + y1) / 2))
+                    if band_dist(near, (y0 + y1) / 2) > OFF_BAND:
+                        errors.append(f"week {k + 1}: cell in no hall's bar: {text!r}")
+                        continue
+                    inside = [near]
+                for band in inside:
+                    band["cells"].setdefault(c, []).append({"x0": cell[0]["x0"], "y": y0, "text": text})
         for r in runs:
             if id(r) in taken:
                 continue
@@ -257,7 +323,10 @@ def parse(pdf_words):
             if c is None or not 1 <= c <= 5:
                 errors.append(f"week {k + 1}: text outside Monday-Friday: {r['text']!r}")
                 continue
-            band = min(anchors, key=lambda a: abs(a["y"] - r["y"]))
+            band = min(anchors, key=lambda a: band_dist(a, r["y"]))
+            if band_dist(band, r["y"]) > OFF_BAND:
+                errors.append(f"week {k + 1}: text in no hall's bar: {r['text']!r}")
+                continue
             band["cells"].setdefault(c, []).append(r)
         for band in anchors:
             starts = sorted(band["cells"])
@@ -272,6 +341,7 @@ def parse(pdf_words):
                 if main is None:
                     main = text
                 last = (starts[i + 1] - 1) if i + 1 < len(starts) else 5
+                last = min(last, band.get("stop", 6) - 1)   # the hall shuts for winter break
                 for day in range(c, last + 1):
                     date = monday + dt.timedelta(days=day - 1)
                     if start <= date <= end:
@@ -315,8 +385,18 @@ def cut_cells(rows):
 
 
 def anchors_wrap(anchors, run):
-    """A wrapped second line of a labelled bar ("and Pickled Cabbage") is not a label."""
-    return bool(anchors) and abs(anchors[-1]["y"] - run["y"]) < 60
+    """A wrapped continuation of a labelled bar ("and Pickled Cabbage") is not a label.
+
+    Measured from the band's LAST line, not its label: AFDC's Dec 7 bar wraps three deep
+    ("... Steamed" / "Basmati Rice"), and against the label the third line is 74 units away
+    and fell out of the band -- Casper, whose label is nearer, then claimed "Basmati Rice".
+    """
+    return bool(anchors) and abs(anchors[-1]["y1"] - run["y"]) < 60
+
+
+def band_dist(band, y):
+    """Distance from y to a band's own extent: its label line through its wrapped lines."""
+    return max(band["y"] - y, 0.0, y - band["y1"])
 
 
 def covers(specials):
