@@ -59,7 +59,17 @@ for t in *.test.mjs; do
   fi
 done
 # Same gate as publish.sh, same file, keyed to this layout ($DINING_SITE is "." here).
-python3 check_volume.py "$DINING_SITE"
+# Exit 3 = every hall closed, proven by the scrape (check_volume.py's header): keep the
+# live menus — the checkout's data/site.json IS live — and still ship cafés, trucks and
+# library hours, which are what change over a closure.
+CLOSED=0
+vol=0; python3 check_volume.py "$DINING_SITE" || vol=$?
+if [ "$vol" -eq 3 ]; then
+  git checkout -- data/site.json
+  CLOSED=1
+elif [ "$vol" -ne 0 ]; then
+  exit "$vol"
+fi
 
 [ "$PUSH" = 1 ] || { echo "built; not pushing (no --push)"; exit 0; }
 git add data/site.json data/cafes.json
@@ -70,7 +80,7 @@ if git diff --cached --quiet; then
   exit 0
 fi
 git -c user.email=noreply@anthropic.com -c user.name="Claude" \
-    commit -q -m "Refresh menus $(date -u +%Y-%m-%d) (backstop: laptop payload was ${age}h old)"
+    commit -q -m "Refresh $([ "$CLOSED" = 1 ] && echo "hours, menus kept: every hall closed" || echo menus) $(date -u +%Y-%m-%d) (backstop: laptop payload was ${age}h old)"
 # The laptop may have pushed while this scraped. Its data is as fresh as ours, so lose to it —
 # but only if that is what happened. A rejection for any other reason (auth, protection) must
 # fail the run, or a backstop that never lands would report green every day.

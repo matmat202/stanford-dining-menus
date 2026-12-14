@@ -22,6 +22,15 @@ Volume stays, demoted to what it can actually support: with the integrity signal
 a thin week is reported and allowed; with the signal ABSENT (a menus.json written
 before this change) nothing here can see the difference, so the old threshold still
 blocks. Fail closed on missing evidence, never on evidence that says "fine".
+
+A third answer, 2026-12-14: EVERY hall closed. From Dec 14 the scrape returns 0 menus
+with clean evidence (252 slots read, 0 errors, 0 blind). Publishing that is wrong — the
+page needs halls to say "every hall is closed", and breakcheck.cjs refuses a hall-less
+payload — but refusing the whole publish froze cafés, trucks and library hours (the data
+that DOES change over break) for three weeks, and turned the backstop red twice a day.
+So `closed()` names that case and main() exits 3: "keep the LIVE menus, ship the rest".
+verdict() is unchanged — an empty payload is still never "ok" — and exit 3 is only ever
+reached with positive evidence; missing or dirty evidence still exits 1.
 """
 import json
 import os
@@ -87,9 +96,29 @@ def verdict(site, raw):
     return True, f"{ok} ({scanned} slots read, 0 blind)"
 
 
+CLOSED_EXIT = 3
+
+
+def closed(site, raw):
+    """True only for an EMPTY payload whose scrape positively says every slot was closed:
+    menus.json present, slots read, 0 errors, 0 blind. Anything less is not evidence."""
+    if len(site.get("menus", {})) or len(site.get("dishes", [])):
+        return False
+    if not isinstance(raw, dict):
+        return False
+    scanned, blind, errors = raw.get("slots_scanned"), raw.get("slots_blind"), raw.get("errors")
+    return (isinstance(scanned, int) and scanned > 0 and blind == []
+            and errors is not None and not errors)
+
+
 def main(argv):
     site_dir = argv[1] if len(argv) > 1 else (os.environ.get("DINING_SITE") or "site")
-    ok, msg = verdict(*load(site_dir))
+    site, raw = load(site_dir)
+    if closed(site, raw):
+        print(f"  every hall closed: 0 menus from {raw['slots_scanned']} slot(s) read with "
+              f"0 errors and 0 blind — keep the live menus, ship the rest (exit {CLOSED_EXIT})")
+        return CLOSED_EXIT
+    ok, msg = verdict(site, raw)
     print(("  " if ok else "") + msg)
     return 0 if ok else 1
 
