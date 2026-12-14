@@ -152,5 +152,46 @@ check('wine flavor, sugar alcohol, ginger ale  [negative control]', pk({ n: 'Gra
 check('apple cider syrup is not hard cider  [negative control]', pk({ n: 'Chicken & Waffles', i: 'Apple Cider Syrup (apple cider, sugar)', t: [] }) === null);
 check('"sake" in a dish name claims nothing  [negative control]', pk({ n: 'Sake Teriyaki Bowl', i: 'salmon, rice, teriyaki sauce', t: [] }) === null);
 
+console.log('\n9. regex edges no real dish exercised (bin/regexwit witnesses, 2026-12-14)');
+// Singulars: every `s?` in a positive pattern is there because the menu writes both forms.
+for (const [i, want] of [['fried egg', 'EGG'], ['tortilla', 'WHEAT'], ['pretzel', 'WHEAT'], ['soybean', 'SOY'],
+  ['peanut', 'PEANUTS'], ['sardine', 'FISH'], ['scallop', 'SHELLFISH'], ['clam', 'SHELLFISH'], ['mussel', 'SHELLFISH'],
+  ['oyster', 'SHELLFISH'], ['almond', 'TREENUTS'], ['walnut', 'TREENUTS'], ['pecan', 'TREENUTS'], ['cashew', 'TREENUTS'],
+  ['pistachio', 'TREENUTS'], ['hazelnut', 'TREENUTS']])
+  check(`singular "${i}" -> ${want}`, flags(i) === want, flags(i));
+// A stand-in named twice is a stand-in both times: every strip pattern is global.
+for (const [i, want] of [['dairy-free cheese, dairy-free cheese', ''], ['non-dairy cheese, non-dairy cheese', ''],
+  ['vegan butter, vegan butter', ''], ['egg substitute, egg substitute', ''], ['prime roots tofu, prime roots tofu', ''],
+  ['just egg, just egg', ''], ['aquafaba mayo, aquafaba mayo', ''], ['daiya cheese, daiya cheese', ''],
+  ['gf bread, gf bread', ''], ['imitation crab, imitation crab', ''], ['oat milk, oat milk', ''],
+  ['nut butter, nut butter', ''], ['butter lettuce, butter lettuce', ''], ['cream of tartar, cream of tartar', ''],
+  ['cream soda, cream soda', ''], ['corn tortilla, corn tortilla', ''], ['soybean oil, soybean oil', ''],
+  ['oyster mushroom, oyster mushrooms', ''], ['almond milk, almond milk', ''], ['peanut butter, peanut butter', 'PEANUTS']])
+  check(`twice: "${i}" -> ${want || 'nothing'}`, flags(i) === want, flags(i));
+// One-word spellings and optional parts.
+for (const [i, want] of [['nondairy cheese', ''], ['vegan butter', ''], ['corn tortilla', ''],
+  ['free from the top allergens; milk', ''], ['free from the top food allergens; milk', '']])
+  check(`"${i}" -> ${want || 'nothing'}`, flags(i) === want, flags(i));
+check('vegan honey is not honey', why({ n: 'Toast', i: 'vegan honey, bread', t: ['vg'] }) === '', why({ n: 'Toast', i: 'vegan honey, bread', t: ['vg'] }));
+check('honeyfree is not honey', why({ n: 'Toast', i: 'honeyfree syrup', t: ['vg'] }) === '');
+check('vegan honey twice is still not honey', why({ n: 'Toast', i: 'vegan honey, vegan honey', t: ['vg'] }) === '');
+check('chicharrón is pork', pk({ n: 'Tacos', i: 'chicharrón, salsa', t: [] }) === 'pork:chicharrón');
+check('soy ham is not pork', pk({ n: 'Wrap', i: 'soy ham, soy ham', t: [] }) === null);
+check('"nonhalal" in one word is R&DE\'s note', pk({ n: 'Stew', i: 'beef (nonhalal)', t: [] }) === 'not-halal:nonhalal');
+check('whisky is alcohol', pk({ n: 'Cake', i: 'whisky glaze', t: [] }) === 'alcohol:whisky');
+for (const i of ['alcohol-free wine', 'alcoholfree wine', 'non-alcoholic beer', 'nonalcoholic beer', 'sugar alcohol, sugar alcohol',
+  'ginger ale, ginger ale', 'rum flavor', 'rum flavoring', 'artificial rum flavour', 'rum flavor, rum flavor'])
+  check(`"${i}" is not alcohol`, pk({ n: 'X', i, t: [] }) === null, pk({ n: 'X', i, t: [] }));
+
+check('twice: "alternative milk" -> nothing', flags('alternative milk, alternative milk') === '', flags('alternative milk, alternative milk'));
+check('honey-free twice is still not honey', why({ n: 'Toast', i: 'honey-free syrup, honey-free glaze', t: ['vg'] }) === '');
+check('two quoted stand-ins are both stand-ins', why({ n: 'Bowl', i: 'jackfruit "carnitas", plant-forward "chicken"', t: ['v'] }) === '',
+  why({ n: 'Bowl', i: 'jackfruit "carnitas", plant-forward "chicken"', t: ['v'] }));
+
+// NOT_HALAL's brackets are optional on BOTH sides: R&DE writes the note bare too.
+check('a bare "nonhalal" is R&DE\'s note', pk({ n: 'Stew', i: 'beef, nonhalal', t: [] }) === 'not-halal:nonhalal', pk({ n: 'Stew', i: 'beef, nonhalal', t: [] }));
+check('"non-halal)" missing its open bracket is the note', pk({ n: 'Stew', i: 'beef non-halal)', t: [] }) === 'not-halal:non-halal');
+check('"(non-halal" missing its close bracket is the note', pk({ n: 'Stew', i: 'beef (non-halal', t: [] }) === 'not-halal:non-halal');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

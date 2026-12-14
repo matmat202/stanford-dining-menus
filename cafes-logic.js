@@ -113,7 +113,7 @@
   const KEY_ALIAS = { cardinalcaferedwoodcity: 'cardinalcafe' };
   function payKey(name) {
     const k = String(name).normalize('NFKD').replace(/[̀-ͯ​﻿]/g, '')
-      .toLowerCase().replace(/\(.*?\)/g, ' ').replace(/@/g, ' at ')
+      .toLowerCase().replace(/\(.*?\)/g, ' ').replace(/\s*@\s*/g, ' at ')
       .replace(/\bat old union\b/g, ' ').replace(/^\s*the\s+/, '').replace(/[^a-z0-9]/g, '');
     return KEY_ALIAS[k] || k;
   }

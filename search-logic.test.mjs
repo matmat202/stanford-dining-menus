@@ -84,5 +84,10 @@ else {
         lost.slice(0, 5).join('; '));
 }
 
+// Every apostrophe, accent and '&' folds, not only the first (bin/regexwit, 2026-12-14).
+check('fold: every apostrophe goes', S.fold("Cap'n's", false) === 'capns', S.fold("Cap'n's", false));
+check('fold: every accent goes', S.fold('Crème brûlée', false) === 'creme brulee', S.fold('Crème brûlée', false));
+check('fold: every & reads as and', S.fold('Mac&Cheese&Peas', false) === 'mac and cheese and peas', S.fold('Mac&Cheese&Peas', false));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

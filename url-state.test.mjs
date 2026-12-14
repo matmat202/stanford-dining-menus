@@ -124,5 +124,9 @@ console.log('\n7. diets the payload no longer carries');
 check('no date in the link and today outside the week -> the first day', U.parse('', data, new Date(2027, 0, 1, 12)).day === 0,
   String(U.parse('', data, new Date(2027, 0, 1, 12)).day));
 
+// Only the LEADING # is the hash's own (bin/regexwit, 2026-12-14): one inside a search is the user's.
+check('a # inside the query is kept', U.parse('#q=fish#2', data, now).q === 'fish#2', U.parse('#q=fish#2', data, now).q);
+check('a hash passed without its # keeps a # inside', U.parse('q=fish#2', data, now).q === 'fish#2', U.parse('q=fish#2', data, now).q);
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

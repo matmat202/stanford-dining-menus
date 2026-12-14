@@ -86,5 +86,12 @@ for (const d of ['data/site.json', 'data/cafes.json', 'data/libraries.json', 'da
   check('activate deletes the previous deploys\' caches, and keeps this one', JSON.stringify(w.deleted) === JSON.stringify(['dining-old-1', 'dining-old-2']), JSON.stringify(w.deleted));
 }
 
+{
+  // Only a path ENDING in .json under data/ is live data (bin/regexwit, 2026-12-14); a backup
+  // beside it is an ordinary static file, served from cache.
+  const w = worker(); stale(w, 'data/site.json.bak');
+  check('data/site.json.bak: cache-first, not data', (await w.get('data/site.json.bak')) === 'cache' && w.net.length === 0);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

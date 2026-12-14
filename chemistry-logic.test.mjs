@@ -98,5 +98,14 @@ check('the dish detail calls ChemistryLogic.notesFor', html.includes('ChemistryL
 check('service worker precaches it', sw.includes("'./chemistry-logic.js'"));
 if (pub !== null) check('publish.sh copies it', /cp [^\n]*(\\\n[^\n]*)*chemistry-logic\.js/.test(pub));
 
+// Every optional ending is optional: the bare form reads too (bin/regexwit, 2026-12-14).
+for (const [w, id] of [['Caramel Sauce', 'caramel'], ['Seared Tofu', 'maillard'], ['Roast Chicken', 'maillard'],
+  ['Saute Greens', 'maillard'], ['Corn Fritter', 'fried'], ['Braise Bowl', 'braise'], ['Lentil Stew', 'braise'],
+  ['Short Rib', 'braise'], ['Tofu Scramble', 'egg'], ['Omelete Bar', 'egg'], ['Pork Dumpling', 'steam'],
+  ['Chicken Tamale', 'steam'], ['Smoke Brisket', 'smoke'], ['Pickle Spears', 'pickle'], ['Greek Yogurt', 'ferment'],
+  ['Glaze Donut', 'glaze'], ['Pancake', 'leaven'], ['Waffle', 'leaven'], ['Biscuit', 'leaven'], ['Muffin', 'leaven'],
+  ['Scone', 'leaven']])
+  check(`"${w}" -> ${id}`, ids(w).split(',').includes(id), ids(w));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

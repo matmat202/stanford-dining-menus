@@ -209,5 +209,23 @@ console.log('\nedges: afternoon opening, Monday-bounded ranges, merged fields');
     JSON.stringify(m[0]));
 }
 
+// Regex edges no real venue exercised (bin/regexwit witnesses, 2026-12-14).
+{
+  check('rangeDays: a label with a prefix is unreadable', L.rangeDays('xTue–Sat') === null);
+  check('rangeDays: a label with a suffix is unreadable', L.rangeDays('Tue–Sat!') === null);
+  check('payKey: every accent goes, not just the first', L.payKey('Crêpe Café') === 'crepecafe', L.payKey('Crêpe Café'));
+  check('payKey: every bracket goes, each on its own', L.payKey('Axe (TAP) & Palm (Old)') === 'axepalm', L.payKey('Axe (TAP) & Palm (Old)'));
+  check('payKey: every @ reads as "at"', L.payKey('Olives @ Bldg @ 160') === 'olivesatbldgat160', L.payKey('Olives @ Bldg @ 160'));
+  check('payKey: "the" is dropped only at the start', L.payKey('Bytes at the Cafe') === 'bytesatthecafe', L.payKey('Bytes at the Cafe'));
+  // `@` becomes " at " WITH spaces, so "@ Old Union" read "at  old union" and kept it in the key.
+  check('payKey: "@ Old Union" is the same venue', L.payKey('Axe & Palm @ Old Union') === L.payKey('The Axe & Palm (TAP)'), L.payKey('Axe & Palm @ Old Union'));
+  for (const n of ['Olives@Bldg. 160', 'Olives @Bldg. 160', 'Olives@ Bldg. 160'])
+    check(`payKey: "${n}" is the same venue as "Olives @ Bldg. 160"`, L.payKey(n) === L.payKey('Olives @ Bldg. 160'), L.payKey(n));
+  check('payKey: Old Union named twice goes twice', L.payKey('Axe & Palm at Old Union @ Old Union') === 'axepalm', L.payKey('Axe & Palm at Old Union @ Old Union'));
+  check('payKey: "the" must be a whole word', L.payKey('Theater Cafe') === 'theatercafe', L.payKey('Theater Cafe'));
+  const m = L.mergePay([], { accepts: [{ name: 'Star*Bucks**', cd: true }] });
+  check('mergePay: only TRAILING asterisks come off a name', m.length === 1 && m[0].name === 'Star*Bucks', JSON.stringify(m.map(x => x.name)));
+}
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);
