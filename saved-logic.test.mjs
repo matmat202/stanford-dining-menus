@@ -250,7 +250,18 @@ console.log('\nN. last served (history.json)');
 
 console.log('\n9. default meal follows the hours, not a fixed clock');
 {
-  const site = JSON.parse(fs.readFileSync(path.join(HERE, 'data', 'site.json'), 'utf8'));
+  // 2026-12-14: the winter-break payload has no meals and no hall hours, so every case
+  // here read 'Breakfast' and refused the publish. Below bin/smoke's 120-dish floor (a
+  // closure or a failed scrape, both gated elsewhere) it uses the frozen served payload
+  // of 2026-12-07 -- the hours under test are the academic-quarter ones either way.
+  // The published copy has no fixtures/ (see avoid-logic §4): there a thin payload skips.
+  const live = JSON.parse(fs.readFileSync(path.join(HERE, 'data', 'site.json'), 'utf8'));
+  const FROZEN = path.join(HERE, '..', 'fixtures', 'served-2026-12-07.json');
+  const site = (live.dishes || []).length >= 120 && (live.meals || []).length ? live
+    : fs.existsSync(FROZEN) ? JSON.parse(fs.readFileSync(FROZEN, 'utf8')) : null;
+  if (!site) console.log(`  skip live payload has ${(live.dishes || []).length} dishes and fixtures/ is not present (published copy)`);
+  else {
+  if (site !== live) console.log(`  note live payload has ${(live.dishes || []).length} dishes; using fixtures/served-2026-12-07.json`);
   const M = site.meals, H = site.halls;
   const sat = (h, m = 0) => new Date(2026, 9, 24, h, m);   // Sat 10/24
   const sun = (h, m = 0) => new Date(2026, 9, 25, h, m);
@@ -274,6 +285,7 @@ console.log('\n9. default meal follows the hours, not a fixed clock');
   // 00:30 is before the overnight window's END: read as a slot, it would be the next meal.
   check('overnight window is not the next meal just after midnight',
     S.defaultMeal(['Breakfast', 'Late'], [{ hours: { weekday: { Breakfast: ['7:00', '9:00'], Late: ['21:00', '1:00'] } } }], mon(0, 30)) === 'Breakfast');
+  }
 }
 
 // bin/mutate, 2026-10-26: 40 of 160 survived. Every check below was written after planting

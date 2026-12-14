@@ -77,7 +77,16 @@ console.log('\n4. round trip');
 
 console.log('\n5. against the real payload');
 {
-  const real = JSON.parse(fs.readFileSync(path.join(HERE,'data','site.json'),'utf8'));
+  // Below 120 dishes (closure or failed scrape) the live payload has no meals or
+  // allergens to round-trip; use the frozen served one (2026-12-07), as saved-logic §9 does.
+  // The published copy has no fixtures/ (see avoid-logic §4): there a thin payload skips.
+  const live = JSON.parse(fs.readFileSync(path.join(HERE,'data','site.json'),'utf8'));
+  const FROZEN = path.join(HERE,'..','fixtures','served-2026-12-07.json');
+  const real = (live.dishes || []).length >= 120 && (live.meals || []).length ? live
+    : fs.existsSync(FROZEN) ? JSON.parse(fs.readFileSync(FROZEN,'utf8')) : null;
+  if (!real) console.log(`  skip live payload has ${(live.dishes || []).length} dishes and fixtures/ is not present (published copy)`);
+  else {
+  if (real !== live) console.log(`  note live payload has ${(live.dishes || []).length} dishes; using fixtures/served-2026-12-07.json`);
   const h = U.serialize({day:0,meal:1,view:'halls',diets:new Set(['vg']),
                          exclude:new Set([real.allergens[0]]),q:'',openOnly:false}, real);
   const r = U.parse('#'+h, real);
@@ -85,6 +94,7 @@ console.log('\n5. against the real payload');
   check('every payload day converts to ISO', real.days.every(d => /^\d{4}-\d{2}-\d{2}$/.test(U.toISO(d))));
   check('empty hash never throws and yields a valid day',
     U.parse('', real).day >= 0 && U.parse('', real).day < real.days.length);
+  }
 }
 
 // Cases found by bin/mutate (projects/mutation-audit): index 0 is the value an
