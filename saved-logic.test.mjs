@@ -171,6 +171,14 @@ console.log('\n8. calendar export (.ics)');
   // '\;' in a JS string is a bare ';', so this once read 'Pho; Beef\, Rare' and passed on an
   // unescaped semicolon, the same lost backslash as the code it checked (fixed 2026-11-11)
   check('commas and semicolons escaped', unfolded.includes(String.raw`Pho\; Beef\, Rare`));
+  // Every escape in esc() is /g, and one occurrence of each char cannot see the flag:
+  // mutwatch found ';' and ',' with /g dropped DIFFERING on the sweep yet unkilled here
+  // (2026-12-15), and '\\' and '\n' never reached twice at all. Two of each, so a dropped
+  // /g leaves the second one raw and splits the property.
+  const twice = { ...cd, dishes: [{ n: 'A;B;C, D, E \\x\\y L1\nL2\r\nL3' }, ...cd.dishes.slice(1)] };
+  const tics = S.toICS(S.calendarSlots([0], S.buildIndex(twice), twice, at(0, 8)).slots, twice, new Date(0)).replace(/\r\n /g, '');
+  check('every occurrence escaped, not just the first (; , \\ and newline twice each)',
+    tics.includes(String.raw`A\;B\;C\, D\, E \\x\\y L1\nL2\nL3`), tics.split('\r\n').filter(l => l.includes('A\\;')).join(' | '));
   check('timed event in campus zone', unfolded.includes('DTSTART;TZID=America/Los_Angeles:20261017T170000'));
   // DTEND had NO assertion at all, so `pad(e.end[0])pad(e.end[1])` was unmeasured and three
   // mutwatch mutants survived there (2026-11-22). Asserted on the Wilbur LUNCH slot, whose
@@ -404,6 +412,25 @@ console.log('\nN+1. how often (history.json seen/archived)');
       check('real index: every day a dish was seen is an archived day', bad.length === 0, bad.slice(0, 3).join(';'));
     }
   }
+}
+
+console.log('\nD. day counts across a DST change (Math.round, not floor)');
+{
+  // Both day counts divide a local-midnight difference by 86400000. Across spring-forward
+  // that difference is 23 h short, so floor() reads one day fewer; every "today" the suite
+  // and sweep used was in autumn, where the day is 25 h and floor == round, so mutwatch
+  // could not tell them apart (2026-12-15). Pinned to the campus zone, and asserted that
+  // the zone took, because under TZ=UTC there is no DST and this block would pass vacuously.
+  const prevTZ = process.env.TZ;
+  process.env.TZ = 'America/Los_Angeles';
+  const spring = new Date(2027, 2, 15) - new Date(2027, 2, 13);
+  check('DST block runs in a zone that springs forward (Mar 13 -> 15 2027 is 47 h)', spring === 47 * 3600000, String(spring / 3600000));
+  const h = { halls: ['h1'], meals: ['Lunch'], dishes: { X: [['2027-03-13', 0, 0]] } };
+  const r = S.lastServed('X', h, { halls: [{ id: 'h1', name: 'One' }] }, new Date(2027, 2, 15, 12));
+  check('last served two days ago across spring-forward is 2, not 1', r && r.daysAgo === 2, JSON.stringify(r));
+  const f = S.frequency('X', { since: '2027-03-01', seen: { X: [18] }, archived: [18] }, new Date(2027, 2, 20, 12));
+  check('archive day 18 is yesterday on Mar 20 across spring-forward, so it counts', f && f.served === 1 && f.of === 1, JSON.stringify(f));
+  if (prevTZ === undefined) delete process.env.TZ; else process.env.TZ = prevTZ;
 }
 
 console.log(`\n${pass} passed, ${fail} failed${skipped ? `, ${skipped} skipped` : ''}\n`);
