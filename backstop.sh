@@ -66,6 +66,9 @@ CLOSED=0
 vol=0; python3 check_volume.py "$DINING_SITE" || vol=$?
 if [ "$vol" -eq 3 ]; then
   git checkout -- data/site.json
+  # Same stamp as publish.sh: when the closure was proven, so freshness checks stop
+  # reading the kept menus' old scraped_at as a stale site.
+  python3 -c "import json,sys; from datetime import datetime; p=sys.argv[1]; d=json.load(open(p)); d['closed_checked_at']=datetime.now().astimezone().strftime('%Y-%m-%dT%H:%M:%S%z'); json.dump(d, open(p,'w'), separators=(',',':'))" data/site.json
   CLOSED=1
 elif [ "$vol" -ne 0 ]; then
   exit "$vol"

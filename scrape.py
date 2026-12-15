@@ -110,6 +110,24 @@ def markup_present(body):
     return re.search(r'<li\b', body) is not None
 
 
+def echoes_request(body, hall, day, meal):
+    """True when the response is R&DE's menu page answering THIS (hall, day, meal).
+
+    An empty slot is only evidence of a closed hall if it came from the menu page. A real
+    closed slot (Arrillaga 12/14/2026 Lunch, fixtures/rde-menu-closed-slot-2026-12-14.html)
+    is the full 26 KB form with all three dropdowns echoing the request as selected. A
+    maintenance, WAF or login page that returns 200 has no <li> either, and markup_present()
+    alone counted it as closed, so a whole outage could ship as "every hall closed".
+    """
+    want = {F_HALL: hall, F_DAY: day, F_MEAL: meal}
+    got = {}
+    for m in re.finditer(r'<select\b[^>]*name="([^"]+)"[^>]*>(.*?)</select>', body, re.S):
+        sel = re.search(r'<option\b[^>]*\bselected\b[^>]*value="([^"]*)"', m.group(2))
+        if m.group(1) in want and sel:
+            got[m.group(1)] = H.unescape(sel.group(1))
+    return got == want
+
+
 def parse_menu(body):
     """Extract dishes from a menu response.
 
@@ -168,6 +186,9 @@ def scrape(days=None, halls=None, meals=None, verbose=True):
                 try:
                     body = s.post(hall, day, meal)
                     items = parse_menu(body)
+                    if not items and not markup_present(body) and not echoes_request(body, hall, day, meal):
+                        raise RuntimeError("empty response is not the menu page for this slot "
+                                           f"({len(body)} bytes) — not evidence of a closed hall")
                 except (urllib.error.URLError, RuntimeError, TimeoutError) as e:
                     errors += 1
                     if verbose:
