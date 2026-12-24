@@ -181,8 +181,29 @@ console.log('\n8. against the real scraped payload, not a fabrication');
     const slac = d.venues.find(v => v.id === 'slac');
     check('slac is closed all week',
       slac && L.libraryStatus(slac.hours, pt(`${DAY0}T10:00`)).neverThisWeek === true);
-    check('slac sorts last, after the open libraries',
-      d.venues[d.venues.length - 1].id === 'slac');
+    /* This used to pin slac to the LAST slot, which only worked while it was the one
+     * library closed all week. Over the winter closure 23 of 24 are closed and slac
+     * sorts at its alphabetical place among them (scrape_libraries.py sorts by
+     * (not open_this_week, name)), so the pin red a correct payload and refused the
+     * 2026-12-23 publish. Assert the ordering CONTRACT instead — it holds in both
+     * regimes, and unlike the pin it also covers the other 23 venues. */
+    const never = d.venues.map(v => L.libraryStatus(v.hours, pt(`${DAY0}T10:00`)).neverThisWeek === true);
+    const lastOpen = never.lastIndexOf(false), firstNever = never.indexOf(true);
+    check('every open library sorts before every closed-all-week one',
+      firstNever < 0 || lastOpen < 0 || firstNever > lastOpen,
+      `${never.filter(x => !x).length} open, ${never.filter(x => x).length} closed; `
+      + `last open at ${lastOpen}, first closed at ${firstNever}`);
+    // ...and within each of those two groups, by name. Keeps the check above from
+    // going vacuous in a week where every library is open or every one is shut.
+    // Codepoint order, not localeCompare: the producer is Python's list.sort, which
+    // puts 'SLAC...' before 'Science...' because 'L' < 'c'. localeCompare folds case
+    // and reported that correct pair as misordered.
+    const misordered = (from, to) => d.venues.slice(from, to)
+      .map(v => v.name).find((n, i, a) => i > 0 && a[i - 1] > n);
+    const badOpen = firstNever < 0 ? misordered(0, d.venues.length) : misordered(0, firstNever);
+    const badNever = firstNever < 0 ? undefined : misordered(firstNever, d.venues.length);
+    check('each group is in name order', !badOpen && !badNever,
+      [badOpen && `open: ${badOpen}`, badNever && `closed: ${badNever}`].filter(Boolean).join('; '));
     const green = d.venues.find(v => v.id === 'green');
     check('green exists with sub-locations', green && green.locations.length > 0);
     // The room is only SHIPPED when it opens at some point this week: build() drops
