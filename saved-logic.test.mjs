@@ -263,13 +263,19 @@ console.log('\n9. default meal follows the hours, not a fixed clock');
   // closure or a failed scrape, both gated elsewhere) it uses the frozen served payload
   // of 2026-12-07 -- the hours under test are the academic-quarter ones either way.
   // The published copy has no fixtures/ (see avoid-logic §4): there a thin payload skips.
+  // 2026-12-27: `meals.length` was too weak a test of "is this an academic-quarter
+  // payload". Breakfast stopped being served on 12-13 and the break payload is Lunch +
+  // Dinner over 128 dishes -- past the 120 floor, non-empty meals, so it was used here
+  // and the two Breakfast cases read 'Lunch'. The cases below assert on all three meals,
+  // so require all three to be present rather than merely some.
+  const NEEDS = ['Breakfast', 'Lunch', 'Dinner'];
   const live = JSON.parse(fs.readFileSync(path.join(HERE, 'data', 'site.json'), 'utf8'));
   const FROZEN = path.join(HERE, '..', 'fixtures', 'served-2026-12-07.json');
-  const site = (live.dishes || []).length >= 120 && (live.meals || []).length ? live
+  const site = (live.dishes || []).length >= 120 && NEEDS.every(m => (live.meals || []).includes(m)) ? live
     : fs.existsSync(FROZEN) ? JSON.parse(fs.readFileSync(FROZEN, 'utf8')) : null;
   if (!site) console.log(`  skip live payload has ${(live.dishes || []).length} dishes and fixtures/ is not present (published copy)`);
   else {
-  if (site !== live) console.log(`  note live payload has ${(live.dishes || []).length} dishes; using fixtures/served-2026-12-07.json`);
+  if (site !== live) console.log(`  note live payload has ${(live.dishes || []).length} dishes and meals [${(live.meals || []).join(', ')}]; using fixtures/served-2026-12-07.json`);
   const M = site.meals, H = site.halls;
   const sat = (h, m = 0) => new Date(2026, 9, 24, h, m);   // Sat 10/24
   const sun = (h, m = 0) => new Date(2026, 9, 25, h, m);
